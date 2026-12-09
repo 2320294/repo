@@ -1,4 +1,4 @@
-"""Tema visual do sistema logado e componentes do menu lateral (13.6.375).
+"""Tema visual do sistema logado e componentes do menu lateral (13.6.376).
 
 Inspirado no layout "Sidebar Dashboard" (Figma Community): cartão de
 usuário no topo, seções com títulos em caixa alta, itens de navegação
@@ -452,6 +452,44 @@ _CSS_PRINCIPAL = """
         }
 """
 
+# Lista suspensa (selectbox) aberta: sempre fundo branco e texto escuro, nos dois temas.
+# Sem isso, no menu escuro o texto das opções herdava a cor clara do menu e sumia
+# sobre o fundo branco da lista.
+_CSS_LISTA_SUSPENSA = """
+        div[data-baseweb="popover"],
+        section[data-testid="stSidebar"] div[data-baseweb="popover"] {
+            color: #1b2840 !important;
+        }
+        div[data-baseweb="popover"] > div,
+        div[data-baseweb="popover"] [data-baseweb="menu"],
+        div[data-baseweb="popover"] ul[role="listbox"],
+        div[data-baseweb="popover"] [data-testid="stSelectboxVirtualDropdown"] {
+            background: #ffffff !important;
+            border-radius: 10px !important;
+        }
+        div[data-baseweb="popover"] li,
+        div[data-baseweb="popover"] [role="option"],
+        section[data-testid="stSidebar"] div[data-baseweb="popover"] li,
+        section[data-testid="stSidebar"] div[data-baseweb="popover"] [role="option"] {
+            background: transparent !important;
+            color: #1b2840 !important;
+        }
+        div[data-baseweb="popover"] li *,
+        div[data-baseweb="popover"] [role="option"] *,
+        section[data-testid="stSidebar"] div[data-baseweb="popover"] li *,
+        section[data-testid="stSidebar"] div[data-baseweb="popover"] [role="option"] * {
+            color: #1b2840 !important;
+            background: transparent !important;
+            -webkit-text-fill-color: #1b2840 !important;
+        }
+        div[data-baseweb="popover"] li:hover,
+        div[data-baseweb="popover"] [role="option"]:hover,
+        div[data-baseweb="popover"] [aria-selected="true"] {
+            background: #eef2fa !important;
+        }
+"""
+
+
 def aplicar_tema_sistema():
     """CSS do sistema logado (menu lateral, itens de navegação)."""
     variaveis = _VARS_CLARO if tema_claro_ativo() else _VARS_ESCURO
@@ -462,7 +500,7 @@ def aplicar_tema_sistema():
         .replace("__SAIRCSS__", _CSS_SAIR)
         .replace("__ICONCSS__", _CSS_ICONES + _CSS_OBRAS + _CSS_CONFIRMAR)
     )
-    css = css.replace("</style>", _CSS_PRINCIPAL + "\n        </style>")
+    css = css.replace("</style>", _CSS_PRINCIPAL + _CSS_LISTA_SUSPENSA + "\n        </style>")
     if menu_recolhido():
         css = css.replace("</style>", _CSS_RECOLHIDO + "\n        </style>")
     st.markdown(css, unsafe_allow_html=True)

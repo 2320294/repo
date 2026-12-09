@@ -268,13 +268,13 @@ def _preparar_hierarquia_grafica_pdf(doc, msp):
         except Exception:
             pass
 
-def gerar_pdf_projeto(dxf_bytes, nome_projeto="Projeto", versao=""):
+def gerar_pdf_projeto(dxf_bytes, nome_projeto="Projeto", versao="", url_3d=None):
     # Matplotlib compartilha estado entre sessões do Streamlit.
     with _LOCK_PLOTAGEM_PDF:
-        return _gerar_pdf_projeto(dxf_bytes, nome_projeto, versao)
+        return _gerar_pdf_projeto(dxf_bytes, nome_projeto, versao, url_3d)
 
 
-def _gerar_pdf_projeto(dxf_bytes, nome_projeto="Projeto", versao=""):
+def _gerar_pdf_projeto(dxf_bytes, nome_projeto="Projeto", versao="", url_3d=None):
     """Rev.165: PDF A3 horizontal fixo com arquitetura em cinza e elétrica em preto RGB.
 
     Prancha 1: planta elétrica + legenda de fiação lado a lado em A3 paisagem real,
@@ -360,14 +360,26 @@ def _gerar_pdf_projeto(dxf_bytes, nome_projeto="Projeto", versao=""):
                 # Nenhuma dimensão do DXF/legenda pode alterar a mídia física.
                 fig=plt.figure(figsize=(16.535433,11.692913),facecolor="white", constrained_layout=False)
                 fig.set_size_inches(16.535433,11.692913,forward=True)
+                # 13.6.376: faixa inferior da Prancha 1 reservada à LEGENDA DE SÍMBOLOS
+                # (somente os símbolos usados no projeto) e ao QR Code da Visualização 3D.
                 if legenda:
                     # Planta recebe a maior área. A legenda usa uma faixa lateral e é
                     # deliberadamente reduzida (45%) para não comandar a composição.
-                    desenhar_regiao(fig,[0.045,0.105,0.705,0.825],planta,"Planta elétrica")
-                    desenhar_regiao(fig,[0.775,0.145,0.180,0.745],legenda,"Tabelas e legendas",margem_escala=0.45)
+                    desenhar_regiao(fig,[0.045,0.205,0.705,0.725],planta,"Planta elétrica")
+                    desenhar_regiao(fig,[0.775,0.205,0.180,0.685],legenda,"Tabelas e legendas",margem_escala=0.45)
                 else:
-                    desenhar_regiao(fig,[0.035,0.075,0.93,0.885],planta,"Planta elétrica")
-                rodape(fig,1,"Planta elétrica + Legenda de fiação" if legenda else "Planta elétrica")
+                    desenhar_regiao(fig,[0.035,0.205,0.93,0.755],planta,"Planta elétrica")
+                try:
+                    from pdf_legenda_qr import detectar_simbolos, desenhar_legenda_simbolos, desenhar_qr
+                    largura_legenda = 0.82 if url_3d else 0.91
+                    desenhar_legenda_simbolos(fig,[0.045,0.070,largura_legenda,0.120],
+                                              detectar_simbolos(msp,planta))
+                    if url_3d:
+                        desenhar_qr(fig,url_3d)
+                except Exception:
+                    # A legenda e o QR Code nunca podem impedir a geração do PDF do projeto.
+                    pass
+                rodape(fig,1,"Planta elétrica + Legendas" if legenda else "Planta elétrica")
                 fig.set_size_inches(16.535433,11.692913,forward=True)
                 pdf.savefig(fig,dpi=300,facecolor="white",bbox_inches=None,pad_inches=0.0); plt.close(fig)
 

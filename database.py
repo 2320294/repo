@@ -223,6 +223,9 @@ def salvar_dados_projeto(
             config_para_salvar["conferencia_entrada_qdc_elektro"] = config_anterior["conferencia_entrada_qdc_elektro"]
         if "atendimento_endereco_elektro" in config_anterior and "atendimento_endereco_elektro" not in config_para_salvar:
             config_para_salvar["atendimento_endereco_elektro"] = config_anterior["atendimento_endereco_elektro"]
+        # 13.6.376: dados da Visualização 3D gerados com o projeto (abertos pelo QR Code do PDF).
+        if "modelo_3d" in config_anterior and "modelo_3d" not in config_para_salvar:
+            config_para_salvar["modelo_3d"] = config_anterior["modelo_3d"]
         registro["config_interruptores"] = config_para_salvar
 
     # Fase 13.6 Rev.124:
@@ -338,3 +341,55 @@ def salvar_dados_entrada_cpfl(email, nome_projeto, registros):
     config["dados_entrada_cpfl"] = registros
     salvar_dados_projeto(email, nome_projeto, config_interruptores=config)
     return config
+
+
+# ---------------------------------------------------------------------------
+# 13.6.376 — dados da Visualização 3D (QR Code do PDF).
+# Ficam dentro de config_interruptores["modelo_3d"] (texto base64 compactado),
+# sem alterar o esquema do banco.
+# ---------------------------------------------------------------------------
+def _linha_dados_projeto(email, nome_projeto):
+    r = (
+        _db()
+        .table("dados_projetos")
+        .select("id,config_interruptores")
+        .eq("user_email", email)
+        .eq("nome_projeto", nome_projeto)
+        .order("id", desc=True)
+        .limit(1)
+        .execute()
+    )
+    return r.data[0] if r.data else None
+
+
+def salvar_modelo_3d(email, nome_projeto, modelo_b64):
+    """Grava os dados da 3D no projeto. Devolve True se gravou."""
+    linha = _linha_dados_projeto(email, nome_projeto)
+    if not linha or not modelo_b64:
+        return False
+    config = dict(linha.get("config_interruptores") or {})
+    config["modelo_3d"] = modelo_b64
+    (
+        _db()
+        .table("dados_projetos")
+        .update({"config_interruptores": config})
+        .eq("id", linha["id"])
+        .execute()
+    )
+    return True
+
+
+def carregar_modelo_3d(email, nome_projeto):
+    """Texto base64 dos dados da 3D salvos no projeto (ou None)."""
+    linha = _linha_dados_projeto(email, nome_projeto)
+    if not linha:
+        return None
+    return (linha.get("config_interruptores") or {}).get("modelo_3d")
+
+
+def projeto_por_id(email, projeto_id):
+    """Projeto do usuário com o id dado (ou None)."""
+    for projeto in listar_projetos(email) or []:
+        if str(projeto.get("id")) == str(projeto_id):
+            return projeto
+    return None

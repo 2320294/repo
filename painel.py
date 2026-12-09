@@ -58,7 +58,8 @@ from exportacoes import (
 
 
 from guia_importacao import renderizar_guia_preparacao_planta
-from visualizacao_3d import renderizar_visualizacao_3d
+from visualizacao_3d import renderizar_visualizacao_3d, ler_snapshot
+from database import carregar_modelo_3d
 
 def _chave_projeto(
     sufixo
@@ -185,6 +186,29 @@ from tema_sistema import (
 )
 
 
+def _snapshot_3d_projeto():
+    """Dados da 3D salvos na geração do projeto (abertos pelo QR Code do PDF).
+
+    Lidos do banco uma única vez por projeto/sessão. Devolve None se o projeto
+    ainda não tem esses dados (gere o projeto uma vez para criá-los).
+    """
+    projeto = st.session_state.get("projeto_ativo")
+    email = st.session_state.get("user_email")
+    if not projeto or not email:
+        return None
+    cache = st.session_state.get("_modelo_3d_cache")
+    if cache and cache.get("projeto") == projeto and cache.get("email") == email:
+        return cache.get("modelo")
+    modelo = None
+    try:
+        b64 = carregar_modelo_3d(email, projeto)
+        modelo = ler_snapshot(b64) if b64 else None
+    except Exception:
+        modelo = None
+    st.session_state["_modelo_3d_cache"] = {"email": email, "projeto": projeto, "modelo": modelo}
+    return modelo
+
+
 def _navegacao_etapas():
     etapas = [
         "⚙️ Parâmetros",
@@ -206,7 +230,9 @@ def _navegacao_etapas():
             == VERSAO_SISTEMA
         and st.session_state.get("cad_gerado_assinatura")
     )
-    if cad_3d_disponivel:
+    # 13.6.376: a Etapa 8 também fica disponível quando o projeto já tem os dados
+    # da 3D salvos (ex.: aberto pelo QR Code do PDF numa sessão nova).
+    if cad_3d_disponivel or _snapshot_3d_projeto() is not None:
         etapas.append("🧊 Visualização 3D")
 
     chave = _chave_projeto(
@@ -219,7 +245,7 @@ def _navegacao_etapas():
     ):
         st.session_state[chave] = etapas[0]
 
-    # 13.6.375 — a navegação por etapas fica no menu lateral
+    # 13.6.376 — a navegação por etapas fica no menu lateral
     # (container reservado em app.py), com um botão por etapa. A etapa
     # ativa continua guardada na mesma chave de estado. Sem o container,
     # mantém o comportamento anterior (radio horizontal na página).
@@ -1709,7 +1735,7 @@ def renderizar_painel_principal():
         return
 
     # --------------------------------------------------------
-    # ETAPA 8 — VISUALIZAÇÃO 3D (13.6.375)
+    # ETAPA 8 — VISUALIZAÇÃO 3D (13.6.376)
     # Liberada somente com o DXF efetivamente gerado nesta versão.
     # --------------------------------------------------------
     if etapa == "🧊 Visualização 3D":
@@ -1723,10 +1749,14 @@ def renderizar_painel_principal():
             and st.session_state.get("cad_gerado_assinatura")
         )
         if not cad_3d_valido:
-            st.info(
-                "Gere o Projeto CAD na etapa anterior para liberar "
-                "a visualização 3D."
-            )
+            modelo_3d_salvo = _snapshot_3d_projeto()
+            if modelo_3d_salvo is None:
+                st.info(
+                    "Gere o Projeto CAD na etapa anterior para liberar "
+                    "a visualização 3D."
+                )
+                return
+            renderizar_visualizacao_3d(snapshot=modelo_3d_salvo)
             return
 
         resumo_3d = st.session_state.get("dimensionamento_rotas")

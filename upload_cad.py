@@ -9,8 +9,12 @@ import motores
 from versao import VERSAO_SISTEMA
 
 from database import (
-    salvar_dados_projeto
+    salvar_dados_projeto,
+    listar_projetos,
+    salvar_modelo_3d
 )
+
+from link_projeto import montar_url_3d
 
 from exportacoes import (
     gerar_memorial_pdf
@@ -308,6 +312,42 @@ def renderizar_upload_dxf(
 
     return True
 
+def _id_projeto_ativo():
+    """Id do projeto ativo do usuário (usado no link/QR Code da Visualização 3D)."""
+    try:
+        email = st.session_state.get("user_email")
+        nome = st.session_state.get("projeto_ativo")
+        for projeto in listar_projetos(email) or []:
+            if projeto.get("nome_projeto") == nome:
+                return projeto.get("id")
+    except Exception:
+        pass
+    return None
+
+
+def _url_3d_do_projeto():
+    """Link que abre o projeto ativo na Visualização 3D (None se não for possível)."""
+    cache = st.session_state.get("_url_3d_projeto")
+    nome = st.session_state.get("projeto_ativo")
+    if cache and cache.get("projeto") == nome:
+        return cache.get("url")
+    url = montar_url_3d(_id_projeto_ativo())
+    st.session_state["_url_3d_projeto"] = {"projeto": nome, "url": url}
+    return url
+
+
+def _salvar_modelo_3d_do_projeto(cad_bytes, pe_direito, resumo_rotas):
+    """Guarda os dados da 3D no projeto, para o QR Code abrir sem gerar o CAD de novo."""
+    from visualizacao_3d import gerar_snapshot_b64, ler_snapshot
+    b64 = gerar_snapshot_b64(cad_bytes, pe_direito, resumo_rotas, VERSAO_SISTEMA)
+    email = st.session_state.get("user_email")
+    nome = st.session_state.get("projeto_ativo")
+    if salvar_modelo_3d(email, nome, b64):
+        st.session_state["_modelo_3d_cache"] = {
+            "email": email, "projeto": nome, "modelo": ler_snapshot(b64),
+        }
+
+
 def renderizar_salvar_e_gerar_cad(
     dxf_bytes,
     tabela_editada,
@@ -550,6 +590,15 @@ def renderizar_salvar_e_gerar_cad(
                         "dimensionamento_rotas_versao"
                     ] = VERSAO_CAD
 
+                # 13.6.376: dados da Visualização 3D salvos com o projeto (QR Code do PDF).
+                # Falhar aqui nunca pode invalidar o CAD já gerado.
+                try:
+                    _salvar_modelo_3d_do_projeto(
+                        bytes(cad_bytes_out), pe_direito, resumo_rotas
+                    )
+                except Exception:
+                    pass
+
                 st.session_state["cad_gerado_assinatura"] = assinatura_atual()
                 st.session_state.pop("cad_gerado_erro", None)
                 cad_gerado_neste_ciclo = True
@@ -574,7 +623,7 @@ def renderizar_salvar_e_gerar_cad(
 
     if erro_cad_neste_ciclo:
         st.error(
-            f":material/error: Erro ao gerar o arquivo CAD 13.6.375: "
+            f":material/error: Erro ao gerar o arquivo CAD 13.6.376: "
             f"{erro_cad_neste_ciclo}"
         )
 
@@ -606,7 +655,7 @@ def renderizar_salvar_e_gerar_cad(
             label=":material/download: Baixar Projeto DXF Atualizado",
             data=bytes(cad_salvo),
             file_name=(
-                f"{nome_seguro}_Projeto_Eletrico_13_6_375.dxf"
+                f"{nome_seguro}_Projeto_Eletrico_13_6_376.dxf"
             ),
             # application/octet-stream força o navegador a tratar o DXF
             # como arquivo para download, sem tentar interpretá-lo.
@@ -641,6 +690,7 @@ def renderizar_salvar_e_gerar_cad(
             config_interruptores_usuario, tabela_editada,
             st.session_state.get("dimensionamento_rotas", {}),
             assinatura_atual(),
+            _url_3d_do_projeto(),
         ), protocol=4)).hexdigest()
         preparo_anterior = st.session_state.get("pdfs_projeto_preparados", {})
         if preparo_anterior.get("chave") == chave_preparo:
@@ -655,6 +705,7 @@ def renderizar_salvar_e_gerar_cad(
                         dxf_bytes=bytes(cad_salvo),
                         nome_projeto=nome_seguro,
                         versao=VERSAO_CAD,
+                        url_3d=_url_3d_do_projeto(),
                     )
                 except Exception as exc:
                     erro_pdf_projeto = str(exc)

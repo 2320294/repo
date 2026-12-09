@@ -13,7 +13,9 @@ from auth import (
     sincronizar_login_google,
 )
 
-from projetos import renderizar_gerenciador_projetos
+from projetos import renderizar_gerenciador_projetos, _ativar_projeto_selecionado
+from link_projeto import ler_alvo_3d
+from database import projeto_por_id
 from painel import renderizar_painel_principal
 from tema_login import aplicar_fundo_login
 from tema_sistema import (
@@ -38,6 +40,14 @@ from admin_normativos import usuario_e_admin, renderizar_admin_normativos
 # ============================================================
 
 configurar_pagina()
+
+# 13.6.376 — link do QR Code do PDF (?p=<id do projeto>&v=3d): guardado já na entrada,
+# antes do login, para abrir o projeto na Visualização 3D logo depois de entrar.
+_alvo_qr = ler_alvo_3d(st.query_params)
+if _alvo_qr and st.session_state.get("_alvo_qr_ultimo") != _alvo_qr:
+    st.session_state["_alvo_qr_pendente"] = _alvo_qr
+    st.session_state["_alvo_qr_ultimo"] = _alvo_qr
+
 inicializar_estado_sessao()
 sincronizar_login_google()
 
@@ -67,7 +77,34 @@ if not st.session_state.logged_in:
 # SISTEMA APÓS LOGIN
 # ============================================================
 
+# Projeto pedido pelo QR Code: seleciona e abre a Etapa 8 (Visualização 3D).
+_alvo_pendente = st.session_state.pop("_alvo_qr_pendente", None)
+if _alvo_pendente:
+    _id_qr, _visao_qr = _alvo_pendente
+    try:
+        _projeto_qr = projeto_por_id(st.session_state.user_email, _id_qr)
+    except Exception:
+        _projeto_qr = None
+    if _projeto_qr:
+        _nome_qr = _projeto_qr.get("nome_projeto")
+        st.session_state["selectbox_projeto_ativo"] = _nome_qr
+        _ativar_projeto_selecionado()
+        if _visao_qr == "3d":
+            st.session_state[f"fase8_16_{_nome_qr}_etapa_ativa"] = "🧊 Visualização 3D"
+    else:
+        st.session_state["_aviso_qr"] = (
+            "O projeto do QR Code não foi encontrado nesta conta. "
+            "Entre com a conta que gerou o projeto."
+        )
+    try:
+        st.query_params.clear()
+    except Exception:
+        pass
+
 aplicar_tema_sistema()
+
+if st.session_state.get("_aviso_qr"):
+    st.warning(st.session_state.pop("_aviso_qr"))
 
 with st.sidebar:
     renderizar_cartao_usuario(

@@ -1,8 +1,11 @@
-"""Visualização 3D da arquitetura a partir do DXF (AutoElétrica 13.6.375)."""
+"""Visualização 3D da arquitetura a partir do DXF (AutoElétrica 13.6.376)."""
+import base64
+import json
 import math
 import os
 import re
 import tempfile
+import zlib
 
 import streamlit as st
 
@@ -107,6 +110,8 @@ COR_COMANDO = "#8a5cf6"
 TOL_PONTO_M = 0.45   # tomada/interruptor
 TOL_LUZ_M = 0.45     # ponto de luz (o desenho para na borda do símbolo)
 TOL_QDC_M = 0.60     # eletrodutos que saem do QDC
+TOL_LUZ_FINAL_M = 0.60   # toda ponta de eletroduto no teto a até 60 cm de um ponto de luz é ligada a ele
+TOL_VERTICAL_DIAMETRO_M = 0.60   # trecho horizontal "que chega" na vertical (para herdar a bitola)
 TOL_INT_TOMADA_M = 0.60  # tomada vizinha a um interruptor (alimentada por ele)
 
 # QDC desenhado como caixa: cresce conforme o número de eletrodutos, para que
@@ -136,6 +141,86 @@ LAYER_SOLEIRAS = "IA_SOLEIRAS"  # vão de porta (soleira)
 
 COR_DIAMETRO = {16: "#5a93ff", 20: "#2e63e6", 25: "#1f45b8", 32: "#122d80"}
 LARG_DIAMETRO = {16: 4, 20: 5, 25: 6, 32: 7}
+
+
+# ---------------------------------------------------------------------------
+# Dados da 3D guardados com o projeto (abertos pelo QR Code do PDF, sem o DXF)
+# ---------------------------------------------------------------------------
+VERSAO_SNAPSHOT_3D = 1
+
+
+def _json_seguro(obj):
+    if isinstance(obj, dict):
+        return {str(k): _json_seguro(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_json_seguro(x) for x in obj]
+    if isinstance(obj, (set, frozenset)):
+        return sorted((_json_seguro(x) for x in obj), key=lambda v: str(v))
+    if isinstance(obj, bool) or obj is None or isinstance(obj, (int, str)):
+        return obj
+    if isinstance(obj, float):
+        return round(obj, 4)
+    try:
+        return round(float(obj), 4)
+    except (TypeError, ValueError):
+        return str(obj)
+
+
+def _resumo_para_snapshot(resumo):
+    resumo = resumo or {}
+    campos_rota = ("trecho_id", "inicio", "fim", "comprimento_m", "diametro_eletroduto_mm",
+                   "circuitos", "origem_ambiente", "destino_ambiente")
+    aud = resumo.get("auditoria_vertical") or {}
+    return {
+        "rotas": [{k: r.get(k) for k in campos_rota if k in r} for r in (resumo.get("rotas") or [])],
+        "auditoria_vertical": {
+            "aplicado": bool(aud.get("aplicado")),
+            "parametros": aud.get("parametros") or {},
+            "trechos": aud.get("trechos") or [],
+        },
+        "interruptores_gerados": [{"ponto": i.get("ponto")} for i in (resumo.get("interruptores_gerados") or [])
+                                  if i.get("ponto")],
+    }
+
+
+def gerar_snapshot_b64(dxf_data, pe_direito, resumo_rotas, versao=""):
+    """Dados mínimos da 3D (geometria e roteamento) em texto base64 compactado."""
+    doc = _carregar_documento(dxf_data)
+    segmentos, luzes, condutos, comandos, soleiras, rotulos = _extrair_geometria(doc.modelspace())
+    dados = {
+        "v": VERSAO_SNAPSHOT_3D, "versao": str(versao), "pe_direito": float(pe_direito),
+        "segmentos": [[round(a[0], 3), round(a[1], 3), round(b[0], 3), round(b[1], 3)] for a, b in segmentos],
+        "luzes": [[round(x, 4), round(y, 4)] for x, y in luzes],
+        "condutos": [{"tipo": c["tipo"], "pontos": [[round(x, 4), round(y, 4)] for x, y in c["pontos"]]}
+                     for c in condutos],
+        "comandos": [[[round(x, 4), round(y, 4)] for x, y in pts] for pts in comandos],
+        "soleiras": [[[round(x, 4), round(y, 4)] for x, y in pts] for pts in soleiras],
+        "rotulos": [[round(x, 4), round(y, 4), str(c)] for x, y, c in rotulos],
+        "resumo": _json_seguro(_resumo_para_snapshot(resumo_rotas)),
+    }
+    bruto = json.dumps(dados, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return base64.b64encode(zlib.compress(bruto, 9)).decode("ascii")
+
+
+def ler_snapshot(b64):
+    """Reconstrói os dados da 3D a partir do texto base64 (ou None se inválido)."""
+    try:
+        dados = json.loads(zlib.decompress(base64.b64decode(b64)).decode("utf-8"))
+        if int(dados.get("v", 0)) != VERSAO_SNAPSHOT_3D:
+            return None
+        return {
+            "versao": dados.get("versao", ""),
+            "pe_direito": float(dados["pe_direito"]),
+            "segmentos": [((a, b), (c, d)) for a, b, c, d in dados["segmentos"]],
+            "luzes": [(x, y) for x, y in dados["luzes"]],
+            "condutos": [{"tipo": c["tipo"], "pontos": [(x, y) for x, y in c["pontos"]]} for c in dados["condutos"]],
+            "comandos": [[(x, y) for x, y in pts] for pts in dados["comandos"]],
+            "soleiras": [[(x, y) for x, y in pts] for pts in dados["soleiras"]],
+            "rotulos": [(x, y, c) for x, y, c in dados["rotulos"]],
+            "resumo": dados.get("resumo") or {},
+        }
+    except Exception:
+        return None
 
 
 def _fmt_m(valor):
@@ -1279,6 +1364,70 @@ def montar_modelo(segmentos, luzes, resumo, pe_direito, caixa_mm=None, condutos=
                         z0 = z_j + sentido * r_uso
                         v["z0_desenho"] = z0 if "z0_desenho" not in v else (
                             min(v["z0_desenho"], z0) if sentido > 0 else max(v["z0_desenho"], z0))
+                    # a vertical leva os mesmos circuitos do horizontal que chega nela:
+                    # mesma bitola (se chegam vários, vale a maior)
+                    if h.get("diametro_mm"):
+                        v["diametro_mm"] = max(float(v.get("diametro_mm") or 0), float(h["diametro_mm"]))
+                        v["bitola_herdada"] = True
+
+    # Verticais sem emenda registrada: herdam a bitola do trecho horizontal que termina junto
+    # delas (mesma altura); o arco interruptor -> tomada herda a da descida do interruptor.
+    for v_ in verticais:
+        if v_.get("bitola_herdada") or v_.get("origem") in ("INTERRUPTOR", "QDC") or v_.get("curva"):
+            continue
+        vx_, vy_ = v_["ponto"]
+        melhor_d, melhor_diam = None, None
+        for h_ in horizontais:
+            if not h_.get("diametro_mm"):
+                continue
+            for pt_ in (h_["pontos"][0], h_["pontos"][-1]):
+                d_ = math.hypot(pt_[0] - vx_, pt_[1] - vy_)
+                if d_ <= TOL_VERTICAL_DIAMETRO_M and abs(h_["z"] - v_["nivel_m"]) < 0.05:
+                    if melhor_d is None or d_ < melhor_d:
+                        melhor_d, melhor_diam = d_, h_["diametro_mm"]
+        if melhor_diam:
+            v_["diametro_mm"] = melhor_diam
+            v_["bitola_herdada"] = True
+    for v_ in verticais:
+        if v_.get("origem") != "INTERRUPTOR" or not v_.get("ponto_origem"):
+            continue
+        ox, oy = v_["ponto_origem"]
+        for w_ in verticais:
+            if (w_["tipo"] == "INTERRUPTOR" and not w_.get("origem") and w_.get("diametro_mm")
+                    and math.hypot(w_["ponto"][0] - ox, w_["ponto"][1] - oy) < 0.05):
+                v_["diametro_mm"] = w_["diametro_mm"]
+                break
+
+    # Todo eletroduto que chega a um ponto de iluminação fica ligado a ele (ponta no centro do ponto),
+    # inclusive após afastamentos, divisões e emendas.
+    luzes_final = [(float(x), float(y)) for x, y in luzes]
+    pe_final = float(pe_direito)
+    ligacoes_luz = 0
+    for h_ in horizontais:
+        p3_ = h_["pontos3d"]
+        for idx_ in (0, -1):
+            x_, y_, z_ = p3_[idx_]
+            if abs(z_ - pe_final) > 0.05:
+                continue
+            luz_ = _no_mais_proximo((x_, y_), luzes_final, TOL_LUZ_FINAL_M)
+            if luz_ is not None and math.hypot(luz_[0] - x_, luz_[1] - y_) > 1e-6:
+                if idx_ == 0:
+                    p3_.insert(0, (luz_[0], luz_[1], pe_final))
+                else:
+                    p3_.append((luz_[0], luz_[1], pe_final))
+                ligacoes_luz += 1
+    comandos_ligados = []
+    for pts_ in (comandos or []):
+        pts_ = [tuple(p) for p in pts_]
+        for idx_ in (0, -1):
+            luz_ = _no_mais_proximo(pts_[idx_], luzes_final, TOL_LUZ_FINAL_M)
+            if luz_ is not None and math.hypot(luz_[0] - pts_[idx_][0], luz_[1] - pts_[idx_][1]) > 1e-6:
+                if idx_ == 0:
+                    pts_.insert(0, luz_)
+                else:
+                    pts_.append(luz_)
+        comandos_ligados.append(pts_)
+    comandos = comandos_ligados
 
     total_desenhado = sum(h["geometrico_m"] for h in horizontais)
     if rotas:
@@ -1296,7 +1445,7 @@ def montar_modelo(segmentos, luzes, resumo, pe_direito, caixa_mm=None, condutos=
         "trechos_divididos": trechos_divididos, "luzes": [(float(x), float(y)) for x, y in luzes],
         "qdc": qdc, "total_horizontal_m": total_h, "total_desenhado_m": total_desenhado,
         "total_vertical_m": total_v,
-        "comandos": [list(c) for c in (comandos or [])],
+        "comandos": [list(c) for c in (comandos or [])], "ligacoes_luz": ligacoes_luz,
     }
 
 
@@ -1334,7 +1483,7 @@ def _rotulo_tipo(tipo):
     return {"INTERRUPTOR": "Interruptor", "TUG": "Tomada TUG", "TUE": "Tomada TUE"}.get(t, t.title())
 
 
-def renderizar_visualizacao_3d(dxf_data, pe_direito, resumo_rotas=None):
+def renderizar_visualizacao_3d(dxf_data=None, pe_direito=None, resumo_rotas=None, snapshot=None):
     st.subheader(":material/view_in_ar: Visualização 3D da planta")
     st.caption(
         "Planta com eletrodutos, descidas verticais, pontos de iluminação e caixas 4x2. "
@@ -1342,12 +1491,24 @@ def renderizar_visualizacao_3d(dxf_data, pe_direito, resumo_rotas=None):
         "Materiais e das alturas confirmadas no projeto; a planta original não é alterada."
     )
     try:
-        z_height = float(pe_direito)
-        if z_height <= 0:
-            raise ValueError("O pé-direito configurado em Parâmetros deve ser maior que zero.")
+        if snapshot is not None:
+            # Aberto pelo QR Code (ou sem o CAD na sessão): usa os dados salvos na geração do projeto.
+            pe_direito = snapshot["pe_direito"] if pe_direito is None else pe_direito
+            z_height = float(pe_direito)
+            if z_height <= 0:
+                raise ValueError("O pé-direito do projeto deve ser maior que zero.")
+            segmentos, luzes = snapshot["segmentos"], snapshot["luzes"]
+            condutos, comandos = snapshot["condutos"], snapshot["comandos"]
+            soleiras, rotulos = snapshot["soleiras"], snapshot["rotulos"]
+            resumo_rotas = snapshot["resumo"]
+            st.caption(f"Visualização salva na geração do projeto (versão {snapshot.get('versao') or '—'}).")
+        else:
+            z_height = float(pe_direito)
+            if z_height <= 0:
+                raise ValueError("O pé-direito configurado em Parâmetros deve ser maior que zero.")
 
-        doc = _carregar_documento(dxf_data)
-        segmentos, luzes, condutos, comandos, soleiras, rotulos = _extrair_geometria(doc.modelspace())
+            doc = _carregar_documento(dxf_data)
+            segmentos, luzes, condutos, comandos, soleiras, rotulos = _extrair_geometria(doc.modelspace())
 
         modelo = montar_modelo(
             segmentos, luzes, resumo_rotas, z_height, None,
@@ -1456,10 +1617,14 @@ def renderizar_visualizacao_3d(dxf_data, pe_direito, resumo_rotas=None):
                                        line=dict(width=3, color=COR_COMANDO, dash="dash"), hoverinfo="skip"))
 
         if m_vert and modelo["verticais"]:
-            xs, ys, zs = [], [], []
-            mx, my, mz, textos, hovers = [], [], [], [], []
+            # Cada vertical usa a bitola e a cor do eletroduto horizontal que chega nela.
+            grupos_v = {}
+            mx, my, mz, textos, hovers, cores_m = [], [], [], [], [], []
             for v in modelo["verticais"]:
                 x, y = v["ponto"]
+                d_v = int(v["diametro_mm"]) if v.get("diametro_mm") else None
+                xs, ys, zs = grupos_v.setdefault(d_v, ([], [], []))
+                cores_m.append(COR_DIAMETRO.get(d_v, COR_ELETRODUTO))
                 if v.get("curva"):
                     for (cx_, cy_, cz_) in v["curva"]:
                         xs.append(cx_); ys.append(cy_); zs.append(cz_)
@@ -1485,11 +1650,16 @@ def renderizar_visualizacao_3d(dxf_data, pe_direito, resumo_rotas=None):
                 else:
                     hovers.append(f"{_rotulo_tipo(v['tipo'])}<br>Altura do ponto: {_fmt_m(v['altura_m'])} m"
                                   f"<br>Descida: {_fmt_m(v['comprimento_m'])} m<br>Eletroduto:{diam or ' —'}")
-            fig.add_trace(go.Scatter3d(x=xs, y=ys, z=zs, mode="lines", name="Descidas verticais",
-                                       line=dict(width=4, color=COR_DESCIDA), hoverinfo="skip"))
+            for d_v in sorted(grupos_v, key=lambda d: (d is None, d or 0)):
+                xs, ys, zs = grupos_v[d_v]
+                fig.add_trace(go.Scatter3d(
+                    x=xs, y=ys, z=zs, mode="lines",
+                    name=f"Descida Ø{d_v} mm" if d_v else "Descida",
+                    line=dict(width=LARG_DIAMETRO.get(d_v, 5), color=COR_DIAMETRO.get(d_v, COR_ELETRODUTO)),
+                    hoverinfo="skip"))
             fig.add_trace(go.Scatter3d(x=mx, y=my, z=mz, mode="markers+text", text=textos,
-                                       textposition="middle right", textfont=dict(size=10, color=COR_DESCIDA),
-                                       marker=dict(size=3, color=COR_DESCIDA), hovertext=hovers,
+                                       textposition="middle right", textfont=dict(size=10, color="#1f45b8"),
+                                       marker=dict(size=3, color=cores_m), hovertext=hovers,
                                        hoverinfo="text", name="Descidas", showlegend=False))
 
         if m_luz and modelo["luzes"]:
