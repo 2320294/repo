@@ -393,3 +393,25 @@ def projeto_por_id(email, projeto_id):
         if str(projeto.get("id")) == str(projeto_id):
             return projeto
     return None
+
+
+def carregar_modelo_3d_publico(projeto_id):
+    """(nome_do_projeto, dados_3d_base64) para a página pública da 3D, ou (None, None).
+
+    Só devolve o necessário para exibir a 3D (nome e dados da 3D); nunca e-mail,
+    senha ou demais dados do projeto. A assinatura do link deve ser conferida
+    ANTES de chamar esta função (link_projeto.assinatura_valida).
+    """
+    resposta = (
+        _db()
+        .table("projetos")
+        .select("user_email,nome_projeto")
+        .eq("id", projeto_id)
+        .limit(1)
+        .execute()
+    )
+    if not resposta.data:
+        return None, None
+    projeto = resposta.data[0]
+    b64 = carregar_modelo_3d(projeto["user_email"], projeto["nome_projeto"])
+    return projeto["nome_projeto"], b64

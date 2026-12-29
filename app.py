@@ -14,7 +14,7 @@ from auth import (
 )
 
 from projetos import renderizar_gerenciador_projetos, _ativar_projeto_selecionado
-from link_projeto import ler_alvo_3d
+from link_projeto import ler_alvo_3d, ler_alvo_publico
 from database import projeto_por_id
 from painel import renderizar_painel_principal
 from tema_login import aplicar_fundo_login
@@ -40,6 +40,13 @@ from admin_normativos import usuario_e_admin, renderizar_admin_normativos
 # ============================================================
 
 configurar_pagina()
+
+# 13.6.377 — link PÚBLICO da 3D (QR Code do PDF): abre sem login, somente leitura.
+_alvo_publico = ler_alvo_publico(st.query_params)
+if _alvo_publico:
+    from pagina_publica_3d import renderizar_pagina_publica_3d
+    renderizar_pagina_publica_3d(*_alvo_publico)
+    st.stop()
 
 # 13.6.376 — link do QR Code do PDF (?p=<id do projeto>&v=3d): guardado já na entrada,
 # antes do login, para abrir o projeto na Visualização 3D logo depois de entrar.

@@ -342,10 +342,12 @@ def _salvar_modelo_3d_do_projeto(cad_bytes, pe_direito, resumo_rotas):
     b64 = gerar_snapshot_b64(cad_bytes, pe_direito, resumo_rotas, VERSAO_SISTEMA)
     email = st.session_state.get("user_email")
     nome = st.session_state.get("projeto_ativo")
-    if salvar_modelo_3d(email, nome, b64):
+    gravou = bool(salvar_modelo_3d(email, nome, b64))
+    if gravou:
         st.session_state["_modelo_3d_cache"] = {
             "email": email, "projeto": nome, "modelo": ler_snapshot(b64),
         }
+    return gravou
 
 
 def renderizar_salvar_e_gerar_cad(
@@ -590,14 +592,18 @@ def renderizar_salvar_e_gerar_cad(
                         "dimensionamento_rotas_versao"
                     ] = VERSAO_CAD
 
-                # 13.6.376: dados da Visualização 3D salvos com o projeto (QR Code do PDF).
+                # 13.6.377: dados da Visualização 3D salvos com o projeto (QR Code do PDF).
                 # Falhar aqui nunca pode invalidar o CAD já gerado.
                 try:
-                    _salvar_modelo_3d_do_projeto(
+                    modelo_3d_ok = _salvar_modelo_3d_do_projeto(
                         bytes(cad_bytes_out), pe_direito, resumo_rotas
                     )
                 except Exception:
-                    pass
+                    modelo_3d_ok = False
+                st.session_state["modelo_3d_publico_ok"] = {
+                    "projeto": st.session_state.get("projeto_ativo"),
+                    "ok": bool(modelo_3d_ok),
+                }
 
                 st.session_state["cad_gerado_assinatura"] = assinatura_atual()
                 st.session_state.pop("cad_gerado_erro", None)
@@ -623,7 +629,7 @@ def renderizar_salvar_e_gerar_cad(
 
     if erro_cad_neste_ciclo:
         st.error(
-            f":material/error: Erro ao gerar o arquivo CAD 13.6.376: "
+            f":material/error: Erro ao gerar o arquivo CAD 13.6.377: "
             f"{erro_cad_neste_ciclo}"
         )
 
@@ -655,7 +661,7 @@ def renderizar_salvar_e_gerar_cad(
             label=":material/download: Baixar Projeto DXF Atualizado",
             data=bytes(cad_salvo),
             file_name=(
-                f"{nome_seguro}_Projeto_Eletrico_13_6_376.dxf"
+                f"{nome_seguro}_Projeto_Eletrico_13_6_377.dxf"
             ),
             # application/octet-stream força o navegador a tratar o DXF
             # como arquivo para download, sem tentar interpretá-lo.
@@ -794,6 +800,19 @@ def renderizar_salvar_e_gerar_cad(
                 "Gera pranchas A3 separadas por conteúdo (planta, QDC e legendas), "
                 "com enquadramento independente a partir do DXF final, sem alterar o arquivo CAD."
             )
+            _estado_3d = st.session_state.get("modelo_3d_publico_ok") or {}
+            if _estado_3d.get("projeto") == st.session_state.get("projeto_ativo"):
+                if _estado_3d.get("ok"):
+                    st.caption(
+                        ":material/qr_code_2: O QR Code do PDF abre a Visualização 3D "
+                        "deste projeto, sem login (somente leitura), sempre com a última "
+                        "versão gerada."
+                    )
+                else:
+                    st.warning(
+                        "Não foi possível atualizar a Visualização 3D pública deste projeto. "
+                        "O QR Code do PDF pode mostrar a versão anterior; gere o projeto de novo."
+                    )
             if pdf_projeto is not None:
                 st.download_button(
                     label=":material/description: Gerar / Baixar PDF do Projeto",

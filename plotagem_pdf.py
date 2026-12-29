@@ -360,19 +360,15 @@ def _gerar_pdf_projeto(dxf_bytes, nome_projeto="Projeto", versao="", url_3d=None
                 # Nenhuma dimensão do DXF/legenda pode alterar a mídia física.
                 fig=plt.figure(figsize=(16.535433,11.692913),facecolor="white", constrained_layout=False)
                 fig.set_size_inches(16.535433,11.692913,forward=True)
-                # 13.6.376: faixa inferior da Prancha 1 reservada à LEGENDA DE SÍMBOLOS
-                # (somente os símbolos usados no projeto) e ao QR Code da Visualização 3D.
+                # 13.6.377: coluna lateral = LEGENDA DE SÍMBOLOS (acima, mesma largura) +
+                # legenda de fiação; QR Code da Visualização 3D no canto inferior direito.
+                # A planta volta a ocupar toda a área (o QR fica fora dela).
+                desenhar_regiao(fig,[0.045,0.105,0.705,0.825],planta,"Planta elétrica")
                 if legenda:
-                    # Planta recebe a maior área. A legenda usa uma faixa lateral e é
-                    # deliberadamente reduzida (45%) para não comandar a composição.
-                    desenhar_regiao(fig,[0.045,0.205,0.705,0.725],planta,"Planta elétrica")
-                    desenhar_regiao(fig,[0.775,0.205,0.180,0.685],legenda,"Tabelas e legendas",margem_escala=0.45)
-                else:
-                    desenhar_regiao(fig,[0.035,0.205,0.93,0.755],planta,"Planta elétrica")
+                    desenhar_regiao(fig,[0.775,0.190,0.180,0.575],legenda,"Tabelas e legendas",margem_escala=0.45)
                 try:
                     from pdf_legenda_qr import detectar_simbolos, desenhar_legenda_simbolos, desenhar_qr
-                    largura_legenda = 0.82 if url_3d else 0.91
-                    desenhar_legenda_simbolos(fig,[0.045,0.070,largura_legenda,0.120],
+                    desenhar_legenda_simbolos(fig,[0.775,0.775,0.180,0.180],
                                               detectar_simbolos(msp,planta))
                     if url_3d:
                         desenhar_qr(fig,url_3d)

@@ -91,89 +91,97 @@ def detectar_simbolos(msp, regiao_planta=None):
 
 
 # ----------------------------------------------------------------------------
-# Símbolos (unidade do desenho = mm da folha)
+# Símbolos (unidade do desenho = mm da folha; k = fator de escala do símbolo)
 # ----------------------------------------------------------------------------
-def _sym_luz(ax, cx, cy):
+def _sym_luz(ax, cx, cy, k=1.0):
     from matplotlib.patches import Circle
-    ax.add_patch(Circle((cx, cy), 5.0, fill=False, lw=0.7, ec="black"))
-    ax.plot([cx - 5, cx + 5], [cy, cy], color="black", lw=0.6)
-    ax.plot([cx, cx], [cy, cy - 5], color="black", lw=0.6)
-    ax.text(cx, cy + 2.4, "100W", fontsize=4.4, ha="center", va="center")
-    ax.text(cx - 2.5, cy - 2.6, "a", fontsize=4.6, ha="center", va="center")
-    ax.text(cx + 2.6, cy - 2.6, "-1-", fontsize=4.0, ha="center", va="center")
+    r = 5.0 * k
+    ax.add_patch(Circle((cx, cy), r, fill=False, lw=0.7, ec="black"))
+    ax.plot([cx - r, cx + r], [cy, cy], color="black", lw=0.6)
+    ax.plot([cx, cx], [cy, cy - r], color="black", lw=0.6)
+    ax.text(cx, cy + 2.4 * k, "100W", fontsize=4.4 * k, ha="center", va="center")
+    ax.text(cx - 2.5 * k, cy - 2.6 * k, "a", fontsize=4.6 * k, ha="center", va="center")
+    ax.text(cx + 2.6 * k, cy - 2.6 * k, "-1-", fontsize=4.0 * k, ha="center", va="center")
 
 
-def _sym_interruptor(ax, cx, cy):
+def _sym_interruptor(ax, cx, cy, k=1.0):
     from matplotlib.patches import Circle
-    ax.add_patch(Circle((cx - 1.5, cy), 1.4, fill=False, lw=0.7, ec="black"))
-    ax.plot([cx - 0.5, cx + 3.2], [cy + 1.0, cy + 3.6], color="black", lw=0.6)
-    ax.text(cx + 1.6, cy - 2.4, "a", fontsize=5.0, ha="center", va="center")
+    ax.add_patch(Circle((cx - 1.5 * k, cy), 1.4 * k, fill=False, lw=0.7, ec="black"))
+    ax.plot([cx - 0.5 * k, cx + 3.2 * k], [cy + 1.0 * k, cy + 3.6 * k], color="black", lw=0.6)
+    ax.text(cx + 1.6 * k, cy - 2.4 * k, "a", fontsize=5.0 * k, ha="center", va="center")
 
 
-def _triangulo(ax, cx, cy, preenchido=False, metade=False):
+def _triangulo(ax, cx, cy, k=1.0, preenchido=False, metade=False):
     from matplotlib.patches import Polygon
-    pts = [(cx - 3.6, cy + 3.3), (cx - 3.6, cy - 3.3), (cx + 3.6, cy)]
+    pts = [(cx - 3.6 * k, cy + 3.3 * k), (cx - 3.6 * k, cy - 3.3 * k), (cx + 3.6 * k, cy)]
     ax.add_patch(Polygon(pts, closed=True, fill=False, lw=0.7, ec="black"))
     if preenchido:
         ax.add_patch(Polygon(pts, closed=True, fill=True, fc="black", ec="black", lw=0.7))
     elif metade:
-        ax.add_patch(Polygon([(cx - 3.6, cy + 3.3), (cx - 3.6, cy), (cx + 3.6, cy)], closed=True,
-                             fill=True, fc="black", ec="black", lw=0.7))
-    ax.plot([cx - 5.6, cx - 3.6], [cy, cy], color="black", lw=0.9)      # traço embutido na parede
+        ax.add_patch(Polygon([(cx - 3.6 * k, cy + 3.3 * k), (cx - 3.6 * k, cy), (cx + 3.6 * k, cy)],
+                             closed=True, fill=True, fc="black", ec="black", lw=0.7))
+    ax.plot([cx - 5.6 * k, cx - 3.6 * k], [cy, cy], color="black", lw=0.9)      # traço embutido na parede
 
 
-def _sym_tug(ax, cx, cy):
-    _triangulo(ax, cx, cy)
-    ax.text(cx + 4.6, cy + 3.4, "-4-", fontsize=4.2, ha="left", va="center")
+def _sym_tug(ax, cx, cy, k=1.0):
+    _triangulo(ax, cx, cy, k)
+    ax.text(cx + 4.4 * k, cy + 3.4 * k, "-4-", fontsize=4.2 * k, ha="left", va="center")
 
 
-def _sym_tug_molhado(ax, cx, cy):
-    _triangulo(ax, cx, cy, metade=True)
-    ax.text(cx + 4.6, cy + 3.4, "-4-", fontsize=4.2, ha="left", va="center")
+def _sym_tug_molhado(ax, cx, cy, k=1.0):
+    _triangulo(ax, cx, cy, k, metade=True)
+    ax.text(cx + 4.4 * k, cy + 3.4 * k, "-4-", fontsize=4.2 * k, ha="left", va="center")
 
 
-def _sym_tue(ax, cx, cy):
-    _triangulo(ax, cx, cy, preenchido=True)
-    ax.text(cx + 4.6, cy + 3.4, "-6-", fontsize=4.2, ha="left", va="center")
-    ax.text(cx + 4.6, cy - 3.0, "1200W", fontsize=3.8, ha="left", va="center")
+def _sym_tue(ax, cx, cy, k=1.0):
+    _triangulo(ax, cx, cy, k, preenchido=True)
+    ax.text(cx + 4.4 * k, cy + 3.4 * k, "-6-", fontsize=4.2 * k, ha="left", va="center")
+    ax.text(cx - 0.4 * k, cy - 5.0 * k, "1200W", fontsize=3.6 * k, ha="center", va="center")
 
 
-def _sym_qdc(ax, cx, cy):
+def _sym_qdc(ax, cx, cy, k=1.0):
     from matplotlib.patches import Rectangle
-    ax.add_patch(Rectangle((cx - 5.5, cy - 1.7), 11.0, 3.4, fill=True, fc="black", ec="black", lw=0.5))
+    ax.add_patch(Rectangle((cx - 5.5 * k, cy - 1.7 * k), 11.0 * k, 3.4 * k, fill=True, fc="black",
+                           ec="black", lw=0.5))
 
 
-def _sym_eletroduto(ax, cx, cy):
+def _sym_eletroduto(ax, cx, cy, k=1.0):
     xs, ys = [], []
     for i in range(21):
         t = i / 20.0
-        x = (1 - t) ** 2 * (cx - 6.5) + 2 * (1 - t) * t * cx + t ** 2 * (cx + 6.5)
-        y = (1 - t) ** 2 * (cy - 2.5) + 2 * (1 - t) * t * (cy + 4.5) + t ** 2 * (cy - 2.5)
+        x = (1 - t) ** 2 * (cx - 6.5 * k) + 2 * (1 - t) * t * cx + t ** 2 * (cx + 6.5 * k)
+        y = (1 - t) ** 2 * (cy - 2.5 * k) + 2 * (1 - t) * t * (cy + 4.5 * k) + t ** 2 * (cy - 2.5 * k)
         xs.append(x)
         ys.append(y)
     ax.plot(xs, ys, color="black", lw=0.8)
 
 
-def _sym_trecho(ax, cx, cy):
+def _sym_trecho(ax, cx, cy, k=1.0):
     from matplotlib.patches import Circle
-    ax.add_patch(Circle((cx, cy), 2.6, fill=False, lw=0.7, ec="black"))
-    ax.text(cx, cy, "7", fontsize=5.0, ha="center", va="center")
+    ax.add_patch(Circle((cx, cy), 2.6 * k, fill=False, lw=0.7, ec="black"))
+    ax.text(cx, cy, "7", fontsize=5.0 * k, ha="center", va="center")
 
 
+# (chave, função de desenho, rótulo curto)
 _ITENS = (
-    ("luz", _sym_luz, "Ponto de iluminação (potência, comando e circuito)"),
-    ("interruptor", _sym_interruptor, "Interruptor (a, b, c… = comando)"),
-    ("tug", _sym_tug, "Tomada de uso geral – TUG (-n- = circuito)"),
+    ("luz", _sym_luz, "Ponto de iluminação"),
+    ("interruptor", _sym_interruptor, "Interruptor"),
+    ("tug", _sym_tug, "Tomada de uso geral (TUG)"),
     ("tug_molhado", _sym_tug_molhado, "Tomada em ambiente molhado"),
-    ("tue", _sym_tue, "Tomada de uso específico – TUE (potência indicada)"),
+    ("tue", _sym_tue, "Tomada de uso específico (TUE)"),
     ("qdc", _sym_qdc, "Quadro de distribuição (QDC)"),
-    ("eletroduto", _sym_eletroduto, "Eletroduto (percurso dos condutores)"),
-    ("trecho", _sym_trecho, "Nº do trecho (ver legenda de fiação)"),
+    ("eletroduto", _sym_eletroduto, "Eletroduto"),
+    ("trecho", _sym_trecho, "Nº do trecho (legenda de fiação)"),
 )
+_NOTA = "Letra: comando  |  -n-: circuito  |  W: potência"
 
 
 def desenhar_legenda_simbolos(fig, rect, flags):
-    """Desenha a LEGENDA DE SÍMBOLOS em `rect` (fração da figura); devolve os itens usados."""
+    """Desenha a LEGENDA DE SÍMBOLOS em `rect` (fração da figura), em 2 colunas.
+
+    Pensada para a coluna lateral, logo acima da legenda de fiação e com a mesma
+    largura. Devolve os rótulos dos itens usados.
+    """
     ax = fig.add_axes(rect)
     ax.set_axis_off()
     largura_mm = rect[2] * PAGINA_LARGURA_IN * 25.4
@@ -183,28 +191,33 @@ def desenhar_legenda_simbolos(fig, rect, flags):
     ax.set_aspect("equal", adjustable="box")
     from matplotlib.patches import Rectangle
     ax.add_patch(Rectangle((0, 0), largura_mm, altura_mm, fill=False, lw=0.7, ec="black"))
-    ax.text(3.0, altura_mm - 3.4, "LEGENDA DE SÍMBOLOS", fontsize=7.2, fontweight="bold",
-            ha="left", va="center")
+    ax.text(largura_mm / 2.0, altura_mm - 3.3, "LEGENDA DE SÍMBOLOS", fontsize=6.8,
+            fontweight="bold", ha="center", va="center")
+    ax.plot([0, largura_mm], [altura_mm - 6.4, altura_mm - 6.4], color="black", lw=0.5)
     itens = [(f, r) for chave, f, r in _ITENS if flags.get(chave)]
     if not itens:
         return []
-    colunas = 4 if len(itens) <= 8 else 5
+    colunas = 2
     linhas = int(math.ceil(len(itens) / float(colunas)))
     area_topo = altura_mm - 7.0
-    alt_linha = area_topo / max(linhas, 2)
-    larg_col = (largura_mm - 4.0) / colunas
-    quebra = max(24, int(larg_col / 1.55) - 13)
+    area_base = 5.2                       # reserva a linha da nota
+    alt_linha = (area_topo - area_base) / max(linhas, 1)
+    larg_col = largura_mm / colunas
+    k = 0.8
+    quebra = max(13, int((larg_col - 16.3) / 1.02))
     for i, (desenho, rotulo) in enumerate(itens):
         col, lin = i % colunas, i // colunas
-        x0 = 3.0 + col * larg_col
+        x0 = col * larg_col
         yc = area_topo - alt_linha * (lin + 0.5)
-        desenho(ax, x0 + 8.0, yc)
-        ax.text(x0 + 19.0, yc, "\n".join(textwrap.wrap(rotulo, quebra)), fontsize=6.3,
-                ha="left", va="center", linespacing=1.15)
+        desenho(ax, x0 + 7.6, yc, k)
+        ax.text(x0 + 15.2, yc, "\n".join(textwrap.wrap(rotulo, quebra)), fontsize=5.5,
+                ha="left", va="center", linespacing=1.1)
+    ax.plot([0, largura_mm], [area_base, area_base], color="black", lw=0.5)
+    ax.text(largura_mm / 2.0, area_base / 2.0, _NOTA, fontsize=4.8, ha="center", va="center")
     return [r for _, r in itens]
 
 
-def desenhar_qr(fig, url, lado_in=1.15, direita=0.955, base=0.0925,
+def desenhar_qr(fig, url, lado_in=1.25, direita=0.955, base=0.075,
                 legenda=("Visualização 3D do projeto", "Escaneie o QR Code")):
     """Desenha o QR Code de `url` no canto inferior direito; devolve a matriz usada."""
     import numpy as np
@@ -223,6 +236,6 @@ def desenhar_qr(fig, url, lado_in=1.15, direita=0.955, base=0.0925,
     ax.imshow(arr, cmap="gray", vmin=0.0, vmax=1.0, interpolation="nearest", aspect="equal")
     ax.set_axis_off()
     cx = direita - w / 2.0
-    fig.text(cx, base - 0.010, legenda[0], fontsize=6.4, ha="center", va="top", fontweight="bold")
-    fig.text(cx, base - 0.0245, legenda[1], fontsize=6.0, ha="center", va="top")
+    fig.text(cx, base - 0.008, legenda[0], fontsize=6.4, ha="center", va="top", fontweight="bold")
+    fig.text(cx, base - 0.0225, legenda[1], fontsize=6.0, ha="center", va="top")
     return matriz

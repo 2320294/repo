@@ -230,7 +230,7 @@ def _navegacao_etapas():
             == VERSAO_SISTEMA
         and st.session_state.get("cad_gerado_assinatura")
     )
-    # 13.6.376: a Etapa 8 também fica disponível quando o projeto já tem os dados
+    # 13.6.377: a Etapa 8 também fica disponível quando o projeto já tem os dados
     # da 3D salvos (ex.: aberto pelo QR Code do PDF numa sessão nova).
     if cad_3d_disponivel or _snapshot_3d_projeto() is not None:
         etapas.append("🧊 Visualização 3D")
@@ -245,7 +245,7 @@ def _navegacao_etapas():
     ):
         st.session_state[chave] = etapas[0]
 
-    # 13.6.376 — a navegação por etapas fica no menu lateral
+    # 13.6.377 — a navegação por etapas fica no menu lateral
     # (container reservado em app.py), com um botão por etapa. A etapa
     # ativa continua guardada na mesma chave de estado. Sem o container,
     # mantém o comportamento anterior (radio horizontal na página).
@@ -1735,7 +1735,7 @@ def renderizar_painel_principal():
         return
 
     # --------------------------------------------------------
-    # ETAPA 8 — VISUALIZAÇÃO 3D (13.6.376)
+    # ETAPA 8 — VISUALIZAÇÃO 3D (13.6.377)
     # Liberada somente com o DXF efetivamente gerado nesta versão.
     # --------------------------------------------------------
     if etapa == "🧊 Visualização 3D":

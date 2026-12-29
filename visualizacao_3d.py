@@ -1,4 +1,4 @@
-"""Visualização 3D da arquitetura a partir do DXF (AutoElétrica 13.6.376)."""
+"""Visualização 3D da arquitetura a partir do DXF (AutoElétrica 13.6.377)."""
 import base64
 import json
 import math
@@ -1483,7 +1483,8 @@ def _rotulo_tipo(tipo):
     return {"INTERRUPTOR": "Interruptor", "TUG": "Tomada TUG", "TUE": "Tomada TUE"}.get(t, t.title())
 
 
-def renderizar_visualizacao_3d(dxf_data=None, pe_direito=None, resumo_rotas=None, snapshot=None):
+def renderizar_visualizacao_3d(dxf_data=None, pe_direito=None, resumo_rotas=None, snapshot=None,
+                               altura=720):
     st.subheader(":material/view_in_ar: Visualização 3D da planta")
     st.caption(
         "Planta com eletrodutos, descidas verticais, pontos de iluminação e caixas 4x2. "
@@ -1704,7 +1705,7 @@ def renderizar_visualizacao_3d(dxf_data=None, pe_direito=None, resumo_rotas=None
         eixo = dict(showbackground=False, showgrid=True, gridcolor="#dde4f0", zeroline=False,
                     showspikes=False, color="#667389", tickfont=dict(size=10))
         fig.update_layout(
-            height=720, margin=dict(l=0, r=0, t=10, b=0),
+            height=int(altura), margin=dict(l=0, r=0, t=10, b=0),
             paper_bgcolor="rgba(0,0,0,0)",
             font=dict(family="Inter, Segoe UI, Roboto, sans-serif", color="#1b2840"),
             hoverlabel=dict(bgcolor="#1b2840", font=dict(color="#ffffff", size=12)),
